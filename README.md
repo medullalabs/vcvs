@@ -124,6 +124,8 @@ Full validator configuration. Sending a new `validator_setup` replaces all previ
 
   "wc": {
     "url": "https://subnet42.example.com/weights",
+    "on_endpoint_failure": "last_known_weights",
+    "last_known_weights_max_epochs": 5,
     "envs": "ENV1=abc,ENV2=xyz",
     "private_envs": {
       "5GrwvaEF...hotkey1": "<nacl_box_base64_encrypted>"
@@ -205,6 +207,8 @@ Only required when `work_mode` is `"wc"` or `"wc"` appears in `fallback_chain`.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `url` | string | ✅ | HTTPS endpoint returning weights to copy. |
+| `on_endpoint_failure` | string | ❌ | Behaviour when the weight endpoint is unreachable. `"last_known_weights"` continues setting the last successfully fetched weights. `"burn"` falls through to burn mode immediately. Defaults to `"burn"`. |
+| `last_known_weights_max_epochs` | integer | ❌ | Maximum number of epochs to hold last known weights before falling through to burn. Only applies when `on_endpoint_failure` is `"last_known_weights"`. Omit for no limit (hold indefinitely until endpoint recovers). |
 | `envs` | string | ❌ | Plaintext env vars as `KEY=value` comma-separated. |
 | `private_envs` | object | ❌ | Map of validator hotkey → NaCl-encrypted env string. Auth token for the WC endpoint typically lives here. |
 
@@ -398,6 +402,8 @@ Read-heavy operational layer. Nothing here changes persistent validator behavior
   },
   "wc": {
     "url": "https://subnet42.example.com/weights",
+    "on_endpoint_failure": "last_known_weights",
+    "last_known_weights_max_epochs": 5,
     "private_envs": {
       "5GrwvaEF...hotkey1": "<nacl_box_base64>"
     }
@@ -479,9 +485,11 @@ Read-heavy operational layer. Nothing here changes persistent validator behavior
       "type": "object",
       "required": ["url"],
       "properties": {
-        "url":              { "type": "string", "format": "uri" },
-        "envs":             { "type": "string" },
-        "private_envs":     { "type": "object", "additionalProperties": { "type": "string" } }
+        "url":                           { "type": "string", "format": "uri" },
+        "on_endpoint_failure":           { "type": "string", "enum": ["last_known_weights", "burn"], "default": "burn" },
+        "last_known_weights_max_epochs": { "type": "integer", "minimum": 1 },
+        "envs":                          { "type": "string" },
+        "private_envs":                  { "type": "object", "additionalProperties": { "type": "string" } }
       }
     },
     "DockerConfig": {

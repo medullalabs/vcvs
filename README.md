@@ -115,21 +115,14 @@ Full validator configuration. Sending a new `validator_setup` replaces all previ
   "vcvs": 1,
   "type": "validator_setup",
   "netuid": 42,
-  "created_at_block": 44500000,
   "effective_at_block": 44500100,
-  "effective_until_block": 55000000,
 
   "work_mode": "docker",
 
   "fallback_chain": ["wc", "burn"],
   "fallback_trigger": "provider_keys_missing",
 
-  "burn": {
-    "start_from_block": 44500100
-  },
-
   "wc": {
-    "start_from_block": 44500100,
     "url": "https://subnet42.example.com/weights",
     "envs": "ENV1=abc,ENV2=xyz",
     "private_envs": {
@@ -198,22 +191,10 @@ Full validator configuration. Sending a new `validator_setup` replaces all previ
 | `vcvs` | integer | ✅ | Schema version. Currently `1`. |
 | `type` | string | ✅ | Message type. `"validator_setup"` or `"request_childkey"`. |
 | `netuid` | integer | ✅ | Target subnet UID. Sender must own or proxy this subnet. |
-| `created_at_block` | integer | ✅ | Block at which this remark was authored. Used for ordering when indexing. |
-| `effective_at_block` | integer | ❌ | Block at which this config becomes active. Defaults to immediate (next block after finalization). Must be a future block. |
-| `effective_until_block` | integer | ❌ | Block at which this config expires. Validators syncing from scratch skip expired configs. Recommended for time-limited overrides. |
+| `effective_at_block` | integer | ❌ | Block at which this config becomes active. Defaults to immediate (next block after finalization). Must be a future block. Applies to all modes including fallbacks. |
 | `work_mode` | string | ✅ | Active mode: `"burn"`, `"wc"`, `"docker"`, `"legacy"`. |
 | `fallback_chain` | array | ❌ | Ordered list of fallback modes if primary mode cannot start. e.g. `["wc", "burn"]`. |
 | `fallback_trigger` | string | ❌ | Condition that activates fallback. See trigger table above. |
-
----
-
-### Field Reference: `burn`
-
-Only required when `work_mode` is `"burn"` or `"burn"` appears in `fallback_chain`.
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `start_from_block` | integer | ❌ | Block to begin burn mode. Defaults to `effective_at_block`. |
 
 ---
 
@@ -223,7 +204,6 @@ Only required when `work_mode` is `"wc"` or `"wc"` appears in `fallback_chain`.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `start_from_block` | integer | ❌ | Block to begin weight copy. Defaults to `effective_at_block`. |
 | `url` | string | ✅ | HTTPS endpoint returning weights to copy. |
 | `envs` | string | ❌ | Plaintext env vars as `KEY=value` comma-separated. |
 | `private_envs` | object | ❌ | Map of validator hotkey → NaCl-encrypted env string. Auth token for the WC endpoint typically lives here. |
@@ -284,7 +264,6 @@ Requests that a validator register a childkey on behalf of the subnet, allowing 
   "vcvs": 1,
   "type": "request_childkey",
   "netuid": 42,
-  "created_at_block": 44500000,
   "designated_validator": "5GrwvaEF...parentHotkey",
   "childkey_hotkey": "5FHneW4...childHotkey",
   "stake_split": 0.10,
@@ -300,7 +279,6 @@ Requests that a validator register a childkey on behalf of the subnet, allowing 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `netuid` | integer | ✅ | Target subnet UID. |
-| `created_at_block` | integer | ✅ | Block at which this remark was authored. |
 | `designated_validator` | string | ✅ | SR25519 hotkey of the parent validator who will register the childkey on-chain. |
 | `childkey_hotkey` | string | ✅ | SR25519 hotkey of the childkey that managed infrastructure will use to set weights. |
 | `stake_split` | float | ✅ | Fraction of emissions routed to the childkey operator (platform fee). Range `0.0–1.0`. |
@@ -385,7 +363,6 @@ Read-heavy operational layer. Nothing here changes persistent validator behavior
   "vcvs": 1,
   "type": "validator_setup",
   "netuid": 42,
-  "created_at_block": 44500000,
   "work_mode": "burn"
 }
 ```
@@ -397,7 +374,6 @@ Read-heavy operational layer. Nothing here changes persistent validator behavior
   "vcvs": 1,
   "type": "validator_setup",
   "netuid": 42,
-  "created_at_block": 44500000,
   "work_mode": "docker",
   "fallback_chain": ["wc", "burn"],
   "fallback_trigger": "provider_keys_missing",
@@ -448,7 +424,6 @@ Read-heavy operational layer. Nothing here changes persistent validator behavior
   "vcvs": 1,
   "type": "validator_setup",
   "netuid": 42,
-  "created_at_block": 44600000,
   "work_mode": "burn"
 }
 ```
@@ -460,7 +435,6 @@ Read-heavy operational layer. Nothing here changes persistent validator behavior
   "vcvs": 1,
   "type": "request_childkey",
   "netuid": 42,
-  "created_at_block": 44500000,
   "designated_validator": "5GrwvaEF...parentHotkey",
   "childkey_hotkey": "5FHneW4...childHotkey",
   "stake_split": 0.10,
@@ -487,34 +461,24 @@ Read-heavy operational layer. Nothing here changes persistent validator behavior
   "definitions": {
     "ValidatorSetup": {
       "type": "object",
-      "required": ["vcvs", "type", "netuid", "created_at_block", "work_mode"],
+      "required": ["vcvs", "type", "netuid", "work_mode"],
       "properties": {
-        "vcvs":                  { "type": "integer", "const": 1 },
-        "type":                  { "type": "string", "const": "validator_setup" },
-        "netuid":                { "type": "integer", "minimum": 0 },
-        "created_at_block":      { "type": "integer", "minimum": 0 },
-        "effective_at_block":    { "type": "integer", "minimum": 0 },
-        "effective_until_block": { "type": "integer", "minimum": 0 },
-        "work_mode":             { "type": "string", "enum": ["burn", "wc", "docker", "legacy"] },
-        "fallback_chain":        { "type": "array", "items": { "type": "string", "enum": ["burn", "wc"] } },
-        "fallback_trigger":      { "type": "string", "enum": ["provider_keys_missing", "image_pull_failed", "health_check_failed"] },
-        "burn":    { "$ref": "#/definitions/BurnConfig" },
+        "vcvs":               { "type": "integer", "const": 1 },
+        "type":               { "type": "string", "const": "validator_setup" },
+        "netuid":             { "type": "integer", "minimum": 0 },
+        "effective_at_block": { "type": "integer", "minimum": 0 },
+        "work_mode":          { "type": "string", "enum": ["burn", "wc", "docker", "legacy"] },
+        "fallback_chain":     { "type": "array", "items": { "type": "string", "enum": ["burn", "wc"] } },
+        "fallback_trigger":   { "type": "string", "enum": ["provider_keys_missing", "image_pull_failed", "health_check_failed"] },
         "wc":      { "$ref": "#/definitions/WcConfig" },
         "docker":  { "$ref": "#/definitions/DockerConfig" },
         "providers": { "type": "array", "items": { "$ref": "#/definitions/Provider" } }
-      }
-    },
-    "BurnConfig": {
-      "type": "object",
-      "properties": {
-        "start_from_block": { "type": "integer", "minimum": 0 }
       }
     },
     "WcConfig": {
       "type": "object",
       "required": ["url"],
       "properties": {
-        "start_from_block": { "type": "integer", "minimum": 0 },
         "url":              { "type": "string", "format": "uri" },
         "envs":             { "type": "string" },
         "private_envs":     { "type": "object", "additionalProperties": { "type": "string" } }
@@ -576,21 +540,20 @@ Read-heavy operational layer. Nothing here changes persistent validator behavior
     },
     "RequestChildkey": {
       "type": "object",
-      "required": ["vcvs", "type", "netuid", "created_at_block", "designated_validator", "childkey_hotkey", "stake_split", "disclosure"],
+      "required": ["vcvs", "type", "netuid", "designated_validator", "childkey_hotkey", "stake_split", "disclosure"],
       "properties": {
-        "vcvs":                  { "type": "integer", "const": 1 },
-        "type":                  { "type": "string", "const": "request_childkey" },
-        "netuid":                { "type": "integer", "minimum": 0 },
-        "created_at_block":      { "type": "integer", "minimum": 0 },
-        "designated_validator":  { "type": "string" },
-        "childkey_hotkey":       { "type": "string" },
-        "stake_split":           { "type": "number", "minimum": 0, "maximum": 1 },
+        "vcvs":                 { "type": "integer", "const": 1 },
+        "type":                 { "type": "string", "const": "request_childkey" },
+        "netuid":               { "type": "integer", "minimum": 0 },
+        "designated_validator": { "type": "string" },
+        "childkey_hotkey":      { "type": "string" },
+        "stake_split":          { "type": "number", "minimum": 0, "maximum": 1 },
         "disclosure": {
           "type": "object",
           "required": ["managed_by", "validator_aware"],
           "properties": {
-            "managed_by":       { "type": "string" },
-            "validator_aware":  { "type": "boolean", "const": true }
+            "managed_by":      { "type": "string" },
+            "validator_aware": { "type": "boolean", "const": true }
           }
         }
       }

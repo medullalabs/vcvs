@@ -69,7 +69,7 @@ base64( nonce(24 bytes) || nacl_box(plaintext, nonce, recipient_x25519_pubkey, e
 | Mode | Description | Use case |
 |------|-------------|----------|
 | `burn` | Validator runs generic burn code, sets no weights | Safe default; keeps slot warm; no infrastructure needed |
-| `wc` | Weight copy — validator copies weights from a trusted endpoint | Validator delegates weight decisions while retaining their hotkey |
+| `ocs` | Owner controlled scoring — validator copies weights from a trusted endpoint | Validator delegates weight decisions while retaining their hotkey |
 | `docker` | Runs a containerized validator image | Full validator logic; most build-outs |
 | `legacy` | pm2-style process, no automation | Compatibility only; no automation support |
 
@@ -77,7 +77,7 @@ base64( nonce(24 bytes) || nacl_box(plaintext, nonce, recipient_x25519_pubkey, e
 
 ```
 docker  → validator runs own logic, full autonomy
-wc      → validator consciously delegates weights, remains accountable
+ocs     → validator consciously delegates weights, remains accountable
 burn    → no opinion, participation only
 legacy  → compatibility mode, unmanaged
 ```
@@ -90,7 +90,7 @@ In `docker` mode, provider keys may not be available at deploy time. The `fallba
 
 ```
 Primary mode: docker (requires provider keys)
-  └─ fallback[0]: wc  (requires weight endpoint)
+  └─ fallback[0]: ocs  (requires weight endpoint)
        └─ fallback[1]: burn (always available)
 ```
 
@@ -119,10 +119,10 @@ Full validator configuration. Sending a new `validator_setup` replaces all previ
 
   "work_mode": "docker",
 
-  "fallback_chain": ["wc", "burn"],
+  "fallback_chain": ["ocs", "burn"],
   "fallback_trigger": "provider_keys_missing",
 
-  "wc": {
+  "ocs": {
     "url": "https://subnet42.example.com/weights",
     "on_endpoint_failure": "last_known_weights",
     "last_known_weights_max_epochs": 5,
@@ -194,15 +194,15 @@ Full validator configuration. Sending a new `validator_setup` replaces all previ
 | `type` | string | ✅ | Message type. `"validator_setup"` or `"request_childkey"`. |
 | `netuid` | integer | ✅ | Target subnet UID. Sender must own or proxy this subnet. |
 | `effective_at_block` | integer | ❌ | Block at which this config becomes active. Defaults to immediate (next block after finalization). Must be a future block. Applies to all modes including fallbacks. |
-| `work_mode` | string | ✅ | Active mode: `"burn"`, `"wc"`, `"docker"`, `"legacy"`. |
-| `fallback_chain` | array | ❌ | Ordered list of fallback modes if primary mode cannot start. e.g. `["wc", "burn"]`. |
+| `work_mode` | string | ✅ | Active mode: `"burn"`, `"ocs"`, `"docker"`, `"legacy"`. |
+| `fallback_chain` | array | ❌ | Ordered list of fallback modes if primary mode cannot start. e.g. `["ocs", "burn"]`. |
 | `fallback_trigger` | string | ❌ | Condition that activates fallback. See trigger table above. |
 
 ---
 
-### Field Reference: `wc`
+### Field Reference: `ocs`
 
-Only required when `work_mode` is `"wc"` or `"wc"` appears in `fallback_chain`.
+Only required when `work_mode` is `"ocs"` or `"ocs"` appears in `fallback_chain`.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
@@ -210,7 +210,7 @@ Only required when `work_mode` is `"wc"` or `"wc"` appears in `fallback_chain`.
 | `on_endpoint_failure` | string | ❌ | Behaviour when the weight endpoint is unreachable. `"last_known_weights"` continues setting the last successfully fetched weights. `"burn"` falls through to burn mode immediately. Defaults to `"burn"`. |
 | `last_known_weights_max_epochs` | integer | ❌ | Maximum number of epochs to hold last known weights before falling through to burn. Only applies when `on_endpoint_failure` is `"last_known_weights"`. Omit for no limit (hold indefinitely until endpoint recovers). |
 | `envs` | string | ❌ | Plaintext env vars as `KEY=value` comma-separated. |
-| `private_envs` | object | ❌ | Map of validator hotkey → NaCl-encrypted env string. Auth token for the WC endpoint typically lives here. |
+| `private_envs` | object | ❌ | Map of validator hotkey → NaCl-encrypted env string. Auth token for the OCS endpoint typically lives here. |
 
 ---
 
@@ -371,7 +371,7 @@ Read-heavy operational layer. Nothing here changes persistent validator behavior
 }
 ```
 
-### Example 2: Docker validator with WC fallback until keys are provisioned
+### Example 2: Docker validator with OCS fallback until keys are provisioned
 
 ```json
 {
@@ -379,7 +379,7 @@ Read-heavy operational layer. Nothing here changes persistent validator behavior
   "type": "validator_setup",
   "netuid": 42,
   "work_mode": "docker",
-  "fallback_chain": ["wc", "burn"],
+  "fallback_chain": ["ocs", "burn"],
   "fallback_trigger": "provider_keys_missing",
   "docker": {
     "requirements": {
@@ -400,7 +400,7 @@ Read-heavy operational layer. Nothing here changes persistent validator behavior
       "5GrwvaEF...hotkey1": "<nacl_box_base64>"
     }
   },
-  "wc": {
+  "ocs": {
     "url": "https://subnet42.example.com/weights",
     "on_endpoint_failure": "last_known_weights",
     "last_known_weights_max_epochs": 5,
@@ -473,15 +473,15 @@ Read-heavy operational layer. Nothing here changes persistent validator behavior
         "type":               { "type": "string", "const": "validator_setup" },
         "netuid":             { "type": "integer", "minimum": 0 },
         "effective_at_block": { "type": "integer", "minimum": 0 },
-        "work_mode":          { "type": "string", "enum": ["burn", "wc", "docker", "legacy"] },
-        "fallback_chain":     { "type": "array", "items": { "type": "string", "enum": ["burn", "wc"] } },
+        "work_mode":          { "type": "string", "enum": ["burn", "ocs", "docker", "legacy"] },
+        "fallback_chain":     { "type": "array", "items": { "type": "string", "enum": ["burn", "ocs"] } },
         "fallback_trigger":   { "type": "string", "enum": ["provider_keys_missing", "image_pull_failed", "health_check_failed"] },
-        "wc":      { "$ref": "#/definitions/WcConfig" },
+        "ocs":     { "$ref": "#/definitions/OcsConfig" },
         "docker":  { "$ref": "#/definitions/DockerConfig" },
         "providers": { "type": "array", "items": { "$ref": "#/definitions/Provider" } }
       }
     },
-    "WcConfig": {
+    "OcsConfig": {
       "type": "object",
       "required": ["url"],
       "properties": {
